@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Motion Test — Move the Ball</title>
+  <style>
+    html,body{height:100%;margin:0;font-family:system-ui,Segoe UI,Roboto,Segoe,Arial}
+    .wrap{display:flex;flex-direction:column;height:100%;gap:12px;padding:16px;box-sizing:border-box}
+    header{display:flex;justify-content:space-between;align-items:center}
+    #stage{flex:1;position:relative;border-radius:12px;background:linear-gradient(180deg,#f7f7fb,#eef2ff);overflow:hidden;box-shadow:0 6px 18px rgba(10,20,40,.08);}
+    #ball{position:absolute;width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 30% 30%, #fff,#9bd6ff 40%,#2b97ff 120%);box-shadow:0 10px 20px rgba(43,151,255,.18);transform:translate(-50%,-50%);left:50%;top:50%;touch-action:none}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    button{padding:10px 14px;border-radius:9px;border:0;background:#2b97ff;color:white;font-weight:600}
+    .readouts{font-size:13px;color:#222;display:flex;gap:12px;flex-wrap:wrap}
+    .small{font-size:12px;color:#555}
+    footer{font-size:12px;color:#666}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h3>Motion test — move the phone to move the ball</h3>
+      <div class="controls">
+        <button id="enableBtn">Enable motion</button>
+        <button id="resetBtn">Center</button>
+      </div>
+    </header>
+
+    <div id="stage" aria-label="motion stage">
+      <div id="ball" role="img" aria-label="movable ball"></div>
+    </div>
+
+    <div class="readouts small">
+      <div id="status">Status: <strong>idle</strong></div>
+      <div id="info">Type: <em>—</em></div>
+      <div id="vals">α: —  β: —  γ: —</div>
+      <div id="acc">ax: — ay: — az: —</div>
+    </div>
+
+    <footer class="small">Notes: On iOS you must tap "Enable motion" and allow permission. Desktop browsers rarely provide motion sensors.</footer>
+  </div>
+
+  <script>
+// --- UPDATED SCRIPT FOR ANDROID CHROME / KIWI ---
+// Chrome on Android requires a user gesture BUT does NOT use requestPermission().
+// We trigger sensor listeners ONLY after the Enable button is clicked.
+
+const enableBtn = document.getElementById('enableBtn');
+const resetBtn = document.getElementById('resetBtn');
+const ball = document.getElementById('ball');
+const stage = document.getElementById('stage');
+const status = document.getElementById('status');
+const info = document.getElementById('info');
+const vals = document.getElementById('vals');
+const acc = document.getElementById('acc');
+
+let width, height;
+function updateStageSize(){
+  width = stage.clientWidth;
+  height = stage.clientHeight;
+}
+window.addEventListener('resize', updateStageSize);
+updateStageSize();
+
+let x = 0.5, y = 0.5;
+function placeBall(){ ball.style.left = (x*100)+'%'; ball.style.top = (y*100)+'%'; }
+placeBall();
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+
+let motionEnabled = false;
+
+function handleOrientation(e){
+  if (!motionEnabled) return;
+  const a = e.alpha ?? 0;
+  const b = e.beta ?? 0;
+  const g = e.gamma ?? 0;
+  vals.textContent = `α: ${a.toFixed(1)} β: ${b.toFixed(1)} γ: ${g.toFixed(1)}`;
+  const sens = 0.007;
+  x = clamp(x + g * sens, 0.05, 0.95);
+  y = clamp(y + b * sens, 0.05, 0.95);
+  placeBall();
+}
+
+function handleMotion(e){
+  if (!motionEnabled) return;
+  const accG = e.accelerationIncludingGravity || {};
+  acc.textContent = `ax:${(accG.x||0).toFixed(2)} ay:${(accG.y||0).toFixed(2)} az:${(accG.z||0).toFixed(2)}`;
+  const ax = accG.x || 0;
+  const ay = accG.y || 0;
+  const sens = 0.015;
+  x = clamp(x - ax*sens, 0.05, 0.95);
+  y = clamp(y + ay*sens, 0.05, 0.95);
+  placeBall();
+}
+
+async function enableMotion(){
+  status.innerHTML = 'Status: <strong>activating</strong>';
+
+  // iOS requires explicit requestPermission()
+  const needRequest = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
+  const needOrientRequest = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
+
+  try{
+    if (needRequest) await DeviceMotionEvent.requestPermission();
+    if (needOrientRequest) await DeviceOrientationEvent.requestPermission();
+  }catch{}
+
+  // Add listeners *after* user gesture — necessary for Android Chrome/Kiwi
+  window.addEventListener('deviceorientation', handleOrientation);
+  window.addEventListener('devicemotion', handleMotion);
+
+  motionEnabled = true;
+  status.innerHTML = 'Status: <strong>listening</strong>';
+  info.innerHTML = 'Type: orientation + motion';
+}
+
+enableBtn.addEventListener('click', enableMotion);
+resetBtn.addEventListener('click', ()=>{x=0.5; y=0.5; placeBall();});
+
+// drag fallback
+let dragging=false;
+ball.addEventListener('pointerdown', e=>{dragging=true; ball.setPointerCapture(e.pointerId);});
+window.addEventListener('pointerup', ()=>dragging=false);
+window.addEventListener('pointermove', e=>{
+  if (!dragging) return;
+  const rect = stage.getBoundingClientRect();
+  const nx = (e.clientX - rect.left)/rect.width;
+  const ny = (e.clientY - rect.top)/rect.height;
+  x = clamp(nx,0.05,0.95);
+  y = clamp(ny,0.05,0.95);
+  placeBall();
+});
+</script>
+</body>
+</html>
